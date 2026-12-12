@@ -461,7 +461,7 @@ export default function PublicPortal({
                     <input
                       type="text"
                       required
-                      placeholder="e.g., Ali Hassan"
+                      placeholder="Enter your full name"
                       value={intakeForm.clientName}
                       onChange={(e) =>
                         setIntakeForm({ ...intakeForm, clientName: e.target.value })
@@ -476,7 +476,7 @@ export default function PublicPortal({
                     <input
                       type="email"
                       required
-                      placeholder="ali@company.com"
+                      placeholder="you@company.com"
                       value={intakeForm.clientEmail}
                       onChange={(e) =>
                         setIntakeForm({ ...intakeForm, clientEmail: e.target.value })

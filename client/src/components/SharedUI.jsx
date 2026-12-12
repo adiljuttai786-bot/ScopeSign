@@ -257,7 +257,7 @@ export const AddWorkspaceModal = ({
               <input
                 type="text"
                 required
-                placeholder="Ali Khan"
+                placeholder="Client full name"
                 value={form.clientName}
                 onChange={(e) => setForm({ ...form, clientName: e.target.value })}
                 className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
