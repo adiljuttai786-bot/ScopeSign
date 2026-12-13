@@ -10,7 +10,7 @@ Full-stack **MERN** (MongoDB, Express.js, React.js, Node.js) web application for
 
 ```text
 scopesign/
-├── client/                         # Frontend (React + Vite + Tailwind CSS)
+├── frontend/                       # Frontend (React + Vite + Tailwind CSS)
 │   ├── index.html                  # App entry HTML & Google Fonts
 │   ├── vite.config.js              # Vite config & /api proxy to backend
 │   └── src/
@@ -24,7 +24,7 @@ scopesign/
 │           ├── OwnerDashboard.jsx  # Owner command center, requests, milestones & audit log
 │           └── SharedUI.jsx        # Reusable badges, toasts & CRUD/confirmation modals
 │
-└── server/                         # Backend (Node.js + Express + MongoDB)
+└── backend/                        # Backend (Node.js + Express + MongoDB)
     ├── index.js                    # Express REST API (/api/v1/*) & MongoDB/local persistence
     ├── .env.example                # Environment variable template (PORT, JWT_SECRET, MONGODB_URI)
     ├── middleware/
@@ -37,17 +37,17 @@ scopesign/
 
 ## Quick Start (Local Development)
 
-1. **Backend (`server/`):**
+1. **Backend (`backend/`):**
    ```bash
-   cd server
+   cd backend
    npm install
    cp .env.example .env   # Add your MONGODB_URI and OWNER_PASSWORD
    node index.js          # Runs on http://localhost:5000
    ```
 
-2. **Frontend (`client/`):**
+2. **Frontend (`frontend/`):**
    ```bash
-   cd client
+   cd frontend
    npm install
    npm run dev            # Runs on http://localhost:5173
    ```
