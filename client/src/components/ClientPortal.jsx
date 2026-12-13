@@ -31,6 +31,8 @@ export default function ClientPortal({
   messageInput,
   setMessageInput,
   onSendMessage,
+  serviceRequests = [],
+  currentUser,
 }) {
   // Clean empty state when no project has been approved by the Owner yet
   if (!workspace || !metrics) {
@@ -56,12 +58,9 @@ export default function ClientPortal({
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Refresh
               </button>
-              <button
-                onClick={() => setRole('agency')}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                Switch to Owner
-              </button>
+              <span className="hidden sm:inline text-xs font-semibold text-slate-600">
+                {currentUser?.name}
+              </span>
               <button
                 onClick={onLogout}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
@@ -83,6 +82,30 @@ export default function ClientPortal({
               <strong className="text-slate-700">Muhammad Adil</strong> approves it, your project
               progress bar, milestones, and chat will appear right here.
             </p>
+            {serviceRequests.length > 0 && (
+              <div className="text-left space-y-2 pt-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Your Submitted Requests
+                </p>
+                {serviceRequests.map((r) => (
+                  <div
+                    key={r.id}
+                    className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900">
+                        {r.id} • {r.service}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {formatCurrency(r.budget)}
+                        {r.ownerNote ? ` — ${r.ownerNote}` : ''}
+                      </p>
+                    </div>
+                    <StatusBadge status={r.status} />
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="flex items-center justify-center gap-2.5 pt-2">
               <button
                 onClick={onLogout}
@@ -157,12 +180,9 @@ export default function ClientPortal({
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
-            <button
-              onClick={() => setRole('agency')}
-              className="hidden sm:inline-flex px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
-            >
-              Switch to Owner
-            </button>
+            <span className="hidden sm:inline-flex px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+              {currentUser?.name || workspace.clientName}
+            </span>
             <button
               onClick={onLogout}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"

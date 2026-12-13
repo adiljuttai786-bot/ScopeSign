@@ -163,13 +163,13 @@ export default function PublicPortal({
               onClick={() => onOpenLogin('client')}
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition"
             >
-              Client Portal
+              Client Sign In
             </button>
             <button
-              onClick={() => onOpenLogin('agency')}
+              onClick={() => onOpenLogin('client-register')}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition"
             >
-              <KeyRound className="w-3.5 h-3.5" /> Owner Login
+              <KeyRound className="w-3.5 h-3.5" /> Create Account
             </button>
             <button
               onClick={() => setMobileNavOpen((v) => !v)}
@@ -656,8 +656,8 @@ export default function PublicPortal({
                 <Clock className="w-9 h-9 text-slate-300 mx-auto" />
                 <p className="text-sm font-bold text-slate-700">No project requests submitted yet</p>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Fill out the project form above to submit a new request—it will appear here
-                  instantly so you can track its approval status!
+                  Submit the form above and your request appears here instantly. Create a free
+                  client account with the same email to track its approval anytime.
                 </p>
               </div>
             ) : (
@@ -859,7 +859,10 @@ export default function PublicPortal({
       <footer className="bg-slate-950 text-slate-300 border-t border-slate-800 mt-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-12 grid grid-cols-1 md:grid-cols-3 gap-8 items-center text-xs">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/20">
+            <div
+              onDoubleClick={() => onOpenLogin('agency')}
+              className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/20 select-none"
+            >
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>

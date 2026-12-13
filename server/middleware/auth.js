@@ -2,42 +2,39 @@ const jwt = require('jsonwebtoken');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'scopesign_dev_secret_key_change_in_prod';
 
+// Strict: requires a valid Bearer JWT
 function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
-
-  // Allow demo mode header when running in preview without login wall, or verify JWT
-  if (!token) {
-    const demoRole = req.headers['x-demo-role'];
-    if (demoRole === 'agency' || demoRole === 'client') {
-      req.user = {
-        id: demoRole === 'agency' ? 'USR-AGENCY-01' : 'USR-CLIENT-01',
-        name: demoRole === 'agency' ? 'Muhammad Adil' : 'Client Reviewer',
-        role: demoRole,
-      };
-      return next();
-    }
-    return res.status(401).json({ error: 'Authentication token required' });
-  }
+  if (!token) return res.status(401).json({ error: 'Please sign in to continue.' });
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
+    req.user = jwt.verify(token, JWT_SECRET);
     next();
-  } catch (err) {
-    return res.status(403).json({ error: 'Invalid or expired token' });
+  } catch {
+    return res.status(403).json({ error: 'Session expired. Please sign in again.' });
   }
+}
+
+// Optional: attaches req.user if a valid token is present, otherwise continues as a guest
+function optionalAuth(req, res, next) {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  if (token) {
+    try {
+      req.user = jwt.verify(token, JWT_SECRET);
+    } catch {}
+  }
+  next();
 }
 
 function requireRole(role) {
   return (req, res, next) => {
     if (!req.user || req.user.role !== role) {
-      return res.status(403).json({
-        error: `Forbidden: ${role} role required for this action`,
-      });
+      return res.status(403).json({ error: `Forbidden: ${role} role required for this action` });
     }
     next();
   };
 }
 
-module.exports = { authenticateToken, requireRole, JWT_SECRET };
+module.exports = { authenticateToken, optionalAuth, requireRole, JWT_SECRET };

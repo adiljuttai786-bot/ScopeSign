@@ -3,10 +3,10 @@ import { ShieldCheck } from 'lucide-react';
 import PublicPortal from './components/PublicPortal';
 import ClientPortal from './components/ClientPortal';
 import OwnerDashboard from './components/OwnerDashboard';
+import { OwnerLoginModal, ClientAuthModal } from './components/AuthModals';
 import {
   formatCurrency,
   ToastContainer,
-  LoginModal,
   AddWorkspaceModal,
   EditWorkspaceModal,
   AddMilestoneModal,
@@ -14,9 +14,26 @@ import {
   ConfirmActionModal,
 } from './components/SharedUI';
 
+const currentUserRole = () => {
+  try {
+    return JSON.parse(localStorage.getItem('ss_user') || '{}').role || 'agency';
+  } catch {
+    return 'agency';
+  }
+};
+
 export default function App() {
   // Authentication & View State
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(localStorage.getItem('ss_token')));
+  const [token, setToken] = useState(() => localStorage.getItem('ss_token') || '');
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('ss_user') || 'null');
+    } catch {
+      return null;
+    }
+  });
+  const [authModal, setAuthModal] = useState(null); // 'owner' | 'client' | 'client-register' | null
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [loginRole, setLoginRole] = useState('agency');
   const [passwordInput, setPasswordInput] = useState('');
@@ -39,7 +56,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [dbConnected, setDbConnected] = useState(false);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('');
-  const [role, setRole] = useState('agency'); // 'agency' | 'client'
+  const [role, setRole] = useState(() => currentUserRole());
   const [activeTab, setActiveTab] = useState('overview');
   const [clientTab, setClientTab] = useState('progress'); // 'progress' | 'profile'
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -96,11 +113,36 @@ export default function App() {
     }, 4000);
   }, []);
 
+  const authHeaders = () => (token ? { Authorization: `Bearer ${token}` } : {});
+
+  // Secret pathway to the Owner Dashboard: ?owner=adil, #owner-portal, or Ctrl+Shift+O
+  useEffect(() => {
+    const checkUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('owner') === 'adil' || window.location.hash === '#owner-portal') {
+        setAuthModal('owner');
+      }
+    };
+    const onKey = (e) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'O' || e.key === 'o')) {
+        e.preventDefault();
+        setAuthModal('owner');
+      }
+    };
+    checkUrl();
+    window.addEventListener('hashchange', checkUrl);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('hashchange', checkUrl);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
   const refreshData = useCallback(async () => {
     try {
       const [wsRes, reqRes, healthRes] = await Promise.all([
-        fetch('/api/v1/workspaces', { headers: { 'x-demo-role': role } }),
-        fetch('/api/v1/requests'),
+        fetch('/api/v1/workspaces', { headers: { ...authHeaders() } }),
+        fetch('/api/v1/requests', { headers: authHeaders() }),
         fetch('/api/v1/health'),
       ]);
 
@@ -129,7 +171,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [role, addToast]);
+  }, [token, addToast]);
 
   useEffect(() => {
     refreshData();
@@ -200,36 +242,71 @@ export default function App() {
     }));
   };
 
-  const handleOpenLogin = (presetRole = 'agency') => {
-    setLoginRole(presetRole);
-    setLoginError('');
-    setPasswordInput('');
-    setShowLoginModal(true);
+  const handleOpenLogin = (presetRole = 'client') => {
+    setAuthModal(presetRole === 'agency' ? 'owner' : presetRole);
   };
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    if (passwordInput === '12345') {
-      setRole(loginRole);
-      setIsAuthenticated(true);
-      setShowLoginModal(false);
-      setLoginError('');
-      setPasswordInput('');
-      setActiveTab('overview');
-      setClientTab('progress');
+  const startSession = (tok, user) => {
+    localStorage.setItem('ss_token', tok);
+    localStorage.setItem('ss_user', JSON.stringify(user));
+    setToken(tok);
+    setCurrentUser(user);
+    setRole(user.role);
+    setIsAuthenticated(true);
+    setAuthModal(null);
+    setActiveTab(user.role === 'agency' ? 'requests' : 'overview');
+    setClientTab('progress');
+    setLoading(true);
+    if (window.location.search || window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  };
+
+  const handleOwnerLogin = async (password) => {
+    try {
+      const res = await fetch('/api/v1/auth/owner-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json();
+      if (!res.ok) return data.error || 'Incorrect Owner password.';
+      startSession(data.token, data.user);
+      addToast('Welcome back, Muhammad Adil (Owner).', 'info');
+      return null;
+    } catch {
+      return 'Could not reach the server.';
+    }
+  };
+
+  const handleClientAuth = async (mode, form) => {
+    try {
+      const res = await fetch(mode === 'register' ? '/api/v1/auth/register' : '/api/v1/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) return data.error || 'Authentication failed.';
+      startSession(data.token, data.user);
       addToast(
-        loginRole === 'agency' ? 'Signed in as Owner (Muhammad Adil)' : 'Signed in to Client Portal',
-        'info'
+        mode === 'register' ? `Account created! Welcome, ${data.user.name}.` : `Welcome back, ${data.user.name}.`
       );
-    } else {
-      setLoginError('Incorrect password. Please enter 12345 to continue.');
+      return null;
+    } catch {
+      return 'Could not reach the server.';
     }
   };
 
   const handleLogout = () => {
+    localStorage.removeItem('ss_token');
+    localStorage.removeItem('ss_user');
+    setToken('');
+    setCurrentUser(null);
     setIsAuthenticated(false);
-    setPasswordInput('');
-    setLoginError('');
+    setWorkspaces([]);
+    setServiceRequests([]);
+    setSelectedWorkspaceId('');
     addToast('Signed out cleanly.', 'info');
   };
 
@@ -270,7 +347,7 @@ export default function App() {
     try {
       const res = await fetch(`/api/v1/requests/${reqId}/decision`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'x-demo-role': 'agency' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ decision, ownerNote }),
       });
       const data = await res.json();
@@ -302,7 +379,7 @@ export default function App() {
     try {
       const res = await fetch('/api/v1/workspaces', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-demo-role': 'agency' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(workspaceForm),
       });
       const data = await res.json();
@@ -344,7 +421,7 @@ export default function App() {
     try {
       const res = await fetch(`/api/v1/workspaces/${workspace.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'x-demo-role': 'agency' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(editWorkspaceForm),
       });
       const data = await res.json();
@@ -365,7 +442,7 @@ export default function App() {
     try {
       const res = await fetch(`/api/v1/workspaces/${workspace.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'x-demo-role': 'agency' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ status: nextStatus }),
       });
       const data = await res.json();
@@ -389,7 +466,7 @@ export default function App() {
     try {
       const res = await fetch(`/api/v1/workspaces/${workspace.id}/milestones`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-demo-role': 'agency' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(milestoneForm),
       });
       const data = await res.json();
@@ -416,7 +493,7 @@ export default function App() {
     if (!workspace) return;
     const res = await fetch(`/api/v1/workspaces/${workspace.id}/milestones/${ms.id}/submit`, {
       method: 'PATCH',
-      headers: { 'x-demo-role': 'agency' },
+      headers: { ...authHeaders() },
     });
     const data = await res.json();
     if (res.ok) {
@@ -429,7 +506,7 @@ export default function App() {
     if (!workspace) return;
     const res = await fetch(`/api/v1/workspaces/${workspace.id}/milestones/${ms.id}/pay`, {
       method: 'PATCH',
-      headers: { 'x-demo-role': 'agency' },
+      headers: { ...authHeaders() },
     });
     const data = await res.json();
     if (res.ok) {
@@ -443,7 +520,7 @@ export default function App() {
     if (!workspace) return;
     const res = await fetch(`/api/v1/workspaces/${workspace.id}/changes`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-demo-role': 'agency' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(scrForm),
     });
     const data = await res.json();
@@ -462,7 +539,7 @@ export default function App() {
       if (type === 'approve_milestone') {
         const res = await fetch(
           `/api/v1/workspaces/${workspace.id}/milestones/${item.id}/approve`,
-          { method: 'PATCH', headers: { 'x-demo-role': 'client' } }
+          { method: 'PATCH', headers: { ...authHeaders() } }
         );
         const data = await res.json();
         if (res.ok) {
@@ -477,7 +554,7 @@ export default function App() {
           `/api/v1/workspaces/${workspace.id}/changes/${item.id}/decision`,
           {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', 'x-demo-role': 'client' },
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
             body: JSON.stringify({ decision }),
           }
         );
@@ -507,7 +584,7 @@ export default function App() {
     try {
       const res = await fetch(`/api/v1/workspaces/${workspace.id}/messages`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-demo-role': role },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ text: messageInput }),
       });
       const data = await res.json();
@@ -562,6 +639,8 @@ export default function App() {
           messageInput={messageInput}
           setMessageInput={setMessageInput}
           onSendMessage={handleSendMessage}
+          serviceRequests={serviceRequests}
+          currentUser={currentUser}
         />
       ) : (
         <OwnerDashboard
@@ -599,16 +678,17 @@ export default function App() {
       )}
 
       {/* Global Modals & Toasts (always mounted regardless of view) */}
-      <LoginModal
-        open={showLoginModal}
-        onClose={() => setShowLoginModal(false)}
-        loginRole={loginRole}
-        setLoginRole={setLoginRole}
-        passwordInput={passwordInput}
-        setPasswordInput={setPasswordInput}
-        loginError={loginError}
-        setLoginError={setLoginError}
-        onSubmit={handleLogin}
+      <OwnerLoginModal
+        open={authModal === 'owner'}
+        onClose={() => setAuthModal(null)}
+        onSubmit={handleOwnerLogin}
+      />
+      <ClientAuthModal
+        key={authModal || 'closed'}
+        open={authModal === 'client' || authModal === 'client-register'}
+        initialMode={authModal === 'client-register' ? 'register' : 'signin'}
+        onClose={() => setAuthModal(null)}
+        onSubmit={handleClientAuth}
       />
       <AddWorkspaceModal
         open={showAddWorkspaceModal}

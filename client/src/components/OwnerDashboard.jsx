@@ -320,14 +320,7 @@ export default function OwnerDashboard({
                     <XCircle className="w-3.5 h-3.5" /> Reject
                   </button>
                 )}
-                <button
-                  onClick={() => setRole('client')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition"
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Preview Client Portal</span>
-                  <span className="md:hidden">Client</span>
-                </button>
+
               </>
             )}
           </div>

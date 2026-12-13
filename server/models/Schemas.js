@@ -87,6 +87,7 @@ const workspaceSchema = new mongoose.Schema(
     agencyLead: { type: String, default: 'Muhammad Adil' },
     clientName: { type: String, required: true },
     clientCompany: { type: String, default: '' },
+    clientEmail: { type: String, default: '', index: true },
     baseBudget: { type: Number, required: true },
     status: { type: String, default: 'Active' },
     targetDate: { type: String, required: true },

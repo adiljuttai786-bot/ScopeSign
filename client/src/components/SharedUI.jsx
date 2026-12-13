@@ -264,10 +264,10 @@ export const AddWorkspaceModal = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Company / Email</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Client Account Email</label>
               <input
                 type="text"
-                placeholder="Acme Corp"
+                placeholder="client@email.com"
                 value={form.clientCompany}
                 onChange={(e) => setForm({ ...form, clientCompany: e.target.value })}
                 className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"

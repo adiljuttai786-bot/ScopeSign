@@ -8,7 +8,19 @@ const jwt = require('jsonwebtoken');
 const fs = require('fs');
 const path = require('path');
 
-const { authenticateToken, requireRole, JWT_SECRET } = require('./middleware/auth');
+const { authenticateToken, optionalAuth, requireRole, JWT_SECRET } = require('./middleware/auth');
+
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '12345';
+
+// A client may only touch workspaces linked to their own account email
+const canAccess = (req, ws) => {
+  if (req.user.role === 'agency') return true;
+  const email = (req.user.email || '').toLowerCase();
+  return (
+    !!email &&
+    ((ws.clientEmail || '').toLowerCase() === email || (ws.clientCompany || '').toLowerCase() === email)
+  );
+};
 const { User, Workspace, ServiceRequest } = require('./models/Schemas');
 
 const app = express();
@@ -143,8 +155,11 @@ app.get('/api/v1/health', (req, res) => {
 app.post('/api/v1/auth/register', async (req, res) => {
   try {
     const { name, email, password, role, companyName } = req.body;
-    if (!name || !email || !password || !['agency', 'client'].includes(role)) {
-      return res.status(400).json({ error: 'Name, email, password, and valid role (agency|client) are required.' });
+    if (!name || !email || !password) {
+      return res.status(400).json({ error: 'Name, email and password are required.' });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -153,7 +168,7 @@ app.post('/api/v1/auth/register', async (req, res) => {
       name,
       email: email.toLowerCase().trim(),
       passwordHash,
-      role,
+      role: 'client', // public sign-up can only create client accounts
       companyName: companyName || '',
     };
 
@@ -166,9 +181,10 @@ app.post('/api/v1/auth/register', async (req, res) => {
         return res.status(409).json({ error: 'Email already registered.' });
       }
       usersMemory.push(userPayload);
+      persistLocalStore();
     }
 
-    const token = jwt.sign({ id: userPayload.id, name: userPayload.name, role: userPayload.role }, JWT_SECRET, {
+    const token = jwt.sign({ id: userPayload.id, name: userPayload.name, role: userPayload.role, email: userPayload.email }, JWT_SECRET, {
       expiresIn: '7d',
     });
     res.status(201).json({
@@ -199,7 +215,7 @@ app.post('/api/v1/auth/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
 
-    const token = jwt.sign({ id: user.id, name: user.name, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: user.id, name: user.name, role: user.role, email: user.email }, JWT_SECRET, { expiresIn: '7d' });
     res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, companyName: user.companyName },
@@ -209,11 +225,22 @@ app.post('/api/v1/auth/login', async (req, res) => {
   }
 });
 
-// Workspaces: List all
+// Auth: Secret Owner login (password from OWNER_PASSWORD env, default 12345)
+app.post('/api/v1/auth/owner-login', (req, res) => {
+  const { password } = req.body;
+  if (password !== OWNER_PASSWORD) {
+    return res.status(401).json({ error: 'Incorrect Owner password.' });
+  }
+  const user = { id: 'OWNER-01', name: 'Muhammad Adil', role: 'agency', email: 'owner@scopesign.io' };
+  const token = jwt.sign(user, JWT_SECRET, { expiresIn: '7d' });
+  res.json({ token, user });
+});
+
+// Workspaces: Owner sees all, a client sees only their own
 app.get('/api/v1/workspaces', authenticateToken, async (req, res) => {
   try {
     const list = await db.getAllWorkspaces();
-    res.json(list);
+    res.json(req.user.role === 'agency' ? list : list.filter((ws) => canAccess(req, ws)));
   } catch (err) {
     res.status(500).json({ error: 'Failed to load workspaces.' });
   }
@@ -234,6 +261,7 @@ app.post('/api/v1/workspaces', authenticateToken, requireRole('agency'), async (
       category: category || 'Web App Development',
       clientName: clientName.trim(),
       clientCompany: (clientCompany || clientName).trim(),
+      clientEmail: (req.body.clientEmail || ((clientCompany || '').includes('@') ? clientCompany : '')).toLowerCase().trim(),
       agencyLead: req.user.name || 'Muhammad Adil',
       baseBudget: Number(baseBudget),
       status: 'Active',
@@ -377,6 +405,7 @@ app.patch('/api/v1/workspaces/:id/milestones/:msId/approve', authenticateToken, 
   try {
     const ws = await db.getWorkspaceById(req.params.id);
     if (!ws) return res.status(404).json({ error: 'Workspace not found' });
+    if (!canAccess(req, ws)) return res.status(403).json({ error: 'Forbidden: not your project.' });
 
     const ms = ws.milestones.find((m) => m.id === req.params.msId);
     if (!ms) return res.status(404).json({ error: 'Milestone not found' });
@@ -481,6 +510,7 @@ app.patch('/api/v1/workspaces/:id/changes/:scrId/decision', authenticateToken, r
   try {
     const ws = await db.getWorkspaceById(req.params.id);
     if (!ws) return res.status(404).json({ error: 'Workspace not found' });
+    if (!canAccess(req, ws)) return res.status(403).json({ error: 'Forbidden: not your project.' });
 
     const scr = ws.changeRequests.find((c) => c.id === req.params.scrId);
     if (!scr) return res.status(404).json({ error: 'Scope-Change Request not found' });
@@ -530,16 +560,19 @@ app.patch('/api/v1/workspaces/:id/changes/:scrId/decision', authenticateToken, r
 });
 
 // Public: List & Submit Client Service Requests / Queries
-app.get('/api/v1/requests', async (req, res) => {
+app.get('/api/v1/requests', optionalAuth, async (req, res) => {
   try {
     const list = await db.getAllRequests();
-    res.json(list);
+    if (!req.user) return res.json([]); // guests never see other people's requests
+    if (req.user.role === 'agency') return res.json(list);
+    const email = (req.user.email || '').toLowerCase();
+    res.json(list.filter((r) => (r.clientEmail || '').toLowerCase() === email));
   } catch (err) {
     res.status(500).json({ error: 'Failed to load requests.' });
   }
 });
 
-app.post('/api/v1/requests', async (req, res) => {
+app.post('/api/v1/requests', optionalAuth, async (req, res) => {
   try {
     const { clientName, clientEmail, clientCompany, service, addons, budget, details } = req.body;
     if (!clientName || !service || !details) {
@@ -549,7 +582,9 @@ app.post('/api/v1/requests', async (req, res) => {
     const newReq = {
       id: `REQ-${101 + count}`,
       clientName: clientName.trim(),
-      clientEmail: (clientEmail || 'client@example.com').trim(),
+      clientEmail: (req.user && req.user.role === 'client' ? req.user.email : clientEmail || 'client@example.com')
+        .toLowerCase()
+        .trim(),
       clientCompany: (clientCompany || '').trim(),
       service,
       addons: Array.isArray(addons) ? addons : [],
@@ -592,6 +627,7 @@ app.patch('/api/v1/requests/:id/decision', authenticateToken, requireRole('agenc
         description: item.details,
         clientName: item.clientName,
         clientCompany: item.clientCompany || item.clientEmail,
+        clientEmail: (item.clientEmail || '').toLowerCase(),
         agencyLead: 'Muhammad Adil',
         baseBudget: item.budget,
         status: 'Active',
@@ -634,6 +670,7 @@ app.post('/api/v1/workspaces/:id/messages', authenticateToken, async (req, res) 
   try {
     const ws = await db.getWorkspaceById(req.params.id);
     if (!ws) return res.status(404).json({ error: 'Workspace not found' });
+    if (!canAccess(req, ws)) return res.status(403).json({ error: 'Forbidden: not your project.' });
 
     const { text } = req.body;
     if (!text || !text.trim()) return res.status(400).json({ error: 'Message text is required' });
